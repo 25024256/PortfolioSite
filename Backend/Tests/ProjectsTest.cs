@@ -14,12 +14,14 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
     private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
 
+    // Start echte API progam, as testserver
     public ProjectsTest(WebApplicationFactory<Program> factory)
     {
         _factory = factory;
         _client = factory.CreateClient();
     }
 
+// Maakt een testgebruiker met optionele rol aan en logt in via cookies
     private async Task<HttpClient> CreateAuthenticatedClientAsync(string? role = null)
     {
         var email = $"test_{Guid.NewGuid()}@example.com";
@@ -53,6 +55,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         return authenticatedClient;
     }
 
+    // Voegt tijdelijk testdata toe en geeft het gegenereerde ID terug
     private async Task<int> SeedProjectAsync()
     {
         using var scope = _factory.Services.CreateScope();
@@ -72,6 +75,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
 
     // READ (Public)
 
+    // Publieke lijst ophalen zonder login moet 200 OK geven
     [Fact]
     public async Task GetProjects_NotLoggedIn_ReturnsOk()
     {
@@ -85,6 +89,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // Bestaand project op ID ophalen moet 200 OK geven
     [Fact]
     public async Task GetProjectById_ExistingId_ReturnsOk()
     {
@@ -99,6 +104,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // Niet-bestaand ID opvragen moet 404 Not Found geven
     [Fact]
     public async Task GetProjectById_NonExistingId_ReturnsNotFound()
     {
@@ -114,6 +120,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
 
     // UNAUTHENTICATED (401 Unauthorized)
 
+    // Project aanmaken zonder login moet 401 Unauthorized geven
     [Fact]
     public async Task PostProject_NotLoggedIn_ReturnsUnauthorized()
     {
@@ -128,6 +135,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    // Project aanpassen zonder login moet 401 Unauthorized geven
     [Fact]
     public async Task PutProject_NotLoggedIn_ReturnsUnauthorized()
     {
@@ -142,6 +150,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    // Project verwijderen zonder login moet 401 Unauthorized geven
     [Fact]
     public async Task DeleteProject_NotLoggedIn_ReturnsUnauthorized()
     {
@@ -157,6 +166,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
 
     // UNAUTHORIZED ROLE (403 Forbidden)
 
+    // Ingelogde gebruiker zonder Editor/Admin-rol mag geen project aanmaken (403)
     [Fact]
     public async Task PostProject_LoggedInWithoutEditorRole_ReturnsForbidden()
     {
@@ -172,6 +182,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    // Ingelogde gebruiker zonder Editor/Admin-rol mag geen project aanpassen (403)
     [Fact]
     public async Task PutProject_LoggedInWithoutEditorRole_ReturnsForbidden()
     {
@@ -187,6 +198,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    // Ingelogde gebruiker zonder Editor/Admin-rol mag geen project verwijderen (403)
     [Fact]
     public async Task DeleteProject_LoggedInWithoutEditorRole_ReturnsForbidden()
     {
@@ -203,6 +215,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
 
     // AUTHORIZED EDITOR / ADMIN (201, 204, 404)
 
+    // Editor mag een nieuw project aanmaken en krijgt 201 Created
     [Fact]
     public async Task PostProject_LoggedInAsEditor_ReturnsCreated()
     {
@@ -218,6 +231,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
+    // Admin mag een bestaand project updaten en krijgt 204 No Content
     [Fact]
     public async Task PutProject_LoggedInAsAdminWithExistingId_ReturnsNoContent()
     {
@@ -234,6 +248,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
+    // Admin mag een bestaand project updaten en krijgt 204 No Content
     [Fact]
     public async Task PutProject_LoggedInAsEditorWithNonExistingId_ReturnsNotFound()
     {
@@ -249,6 +264,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    // Admin mag een bestaand project verwijderen en krijgt 204 No Content
     [Fact]
     public async Task DeleteProject_LoggedInAsAdminWithExistingId_ReturnsNoContent()
     {
@@ -264,6 +280,7 @@ public class ProjectsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
+    // Editor krijgt 404 Not Found bij verwijderen van een niet-bestaand ID
     [Fact]
     public async Task DeleteProject_LoggedInAsEditorWithNonExistingId_ReturnsNotFound()
     {

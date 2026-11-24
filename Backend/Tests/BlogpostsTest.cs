@@ -14,12 +14,14 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
     private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
 
+    // Start echte API Program als testserver
     public BlogpostsTest(WebApplicationFactory<Program> factory)
     {
         _factory = factory;
         _client = factory.CreateClient();
     }
 
+    // Maakt een testgebruiker met optionele rol aan en logt in via cookies
     private async Task<HttpClient> CreateAuthenticatedClientAsync(string? role = null)
     {
         var email = $"test_{Guid.NewGuid()}@example.com";
@@ -53,6 +55,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         return authenticatedClient;
     }
 
+    // Voegt tijdelijk een test-blogpost toe en geeft het gegenereerde ID terug
     private async Task<int> SeedBlogpostAsync()
     {
         using var scope = _factory.Services.CreateScope();
@@ -70,6 +73,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
 
     // READ (Public)
 
+    // Publieke blogpostlijst ophalen zonder login moet 200 OK geven
     [Fact]
     public async Task GetBlogposts_NotLoggedIn_ReturnsOk()
     {
@@ -83,6 +87,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // Bestaande blogpost op ID ophalen moet 200 OK geven
     [Fact]
     public async Task GetBlogpostById_ExistingId_ReturnsOk()
     {
@@ -97,6 +102,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // Niet-bestaand blogpost-ID opvragen moet 404 Not Found geven
     [Fact]
     public async Task GetBlogpostById_NonExistingId_ReturnsNotFound()
     {
@@ -112,12 +118,13 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
 
     // UNAUTHENTICATED (401 Unauthorized)
 
+    // Blogpost aanmaken zonder login moet 401 Unauthorized geven
     [Fact]
     public async Task PostBlogpost_NotLoggedIn_ReturnsUnauthorized()
     {
         // Arrange
         var url = "/api/blogposts";
-        var newBlogpost = new BlogpostRequestDto("Test Blog", "Blog content", DateTime.UtcNow);
+        var newBlogpost = new BlogpostRequestDto("Title", "Content", DateTime.UtcNow);
 
         // Act
         var response = await _client.PostAsJsonAsync(url, newBlogpost);
@@ -126,12 +133,13 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    // Blogpost aanpassen zonder login moet 401 Unauthorized geven
     [Fact]
     public async Task PutBlogpost_NotLoggedIn_ReturnsUnauthorized()
     {
         // Arrange
         var url = "/api/blogposts/1";
-        var updatedBlogpost = new BlogpostRequestDto("Updated Blog", "New content", DateTime.UtcNow);
+        var updatedBlogpost = new BlogpostRequestDto("Updated", "Content", DateTime.UtcNow);
 
         // Act
         var response = await _client.PutAsJsonAsync(url, updatedBlogpost);
@@ -140,6 +148,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    // Blogpost verwijderen zonder login moet 401 Unauthorized geven
     [Fact]
     public async Task DeleteBlogpost_NotLoggedIn_ReturnsUnauthorized()
     {
@@ -155,13 +164,14 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
 
     // UNAUTHORIZED ROLE (403 Forbidden)
 
+    // Ingelogde gebruiker zonder Editor/Admin-rol mag geen blogpost aanmaken (403)
     [Fact]
     public async Task PostBlogpost_LoggedInWithoutEditorRole_ReturnsForbidden()
     {
         // Arrange
         var userClient = await CreateAuthenticatedClientAsync();
         var url = "/api/blogposts";
-        var newBlogpost = new BlogpostRequestDto("Test Blog", "Blog content", DateTime.UtcNow);
+        var newBlogpost = new BlogpostRequestDto("Title", "Content", DateTime.UtcNow);
 
         // Act
         var response = await userClient.PostAsJsonAsync(url, newBlogpost);
@@ -170,13 +180,14 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    // Ingelogde gebruiker zonder Editor/Admin-rol mag geen blogpost aanpassen (403)
     [Fact]
     public async Task PutBlogpost_LoggedInWithoutEditorRole_ReturnsForbidden()
     {
         // Arrange
         var userClient = await CreateAuthenticatedClientAsync();
         var url = "/api/blogposts/1";
-        var updatedBlogpost = new BlogpostRequestDto("Updated Blog", "New content", DateTime.UtcNow);
+        var updatedBlogpost = new BlogpostRequestDto("Updated", "Content", DateTime.UtcNow);
 
         // Act
         var response = await userClient.PutAsJsonAsync(url, updatedBlogpost);
@@ -185,6 +196,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    // Ingelogde gebruiker zonder Editor/Admin-rol mag geen blogpost verwijderen (403)
     [Fact]
     public async Task DeleteBlogpost_LoggedInWithoutEditorRole_ReturnsForbidden()
     {
@@ -201,6 +213,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
 
     // AUTHORIZED EDITOR / ADMIN (201, 204, 404)
 
+    // Editor mag een nieuwe blogpost aanmaken en krijgt 201 Created
     [Fact]
     public async Task PostBlogpost_LoggedInAsEditor_ReturnsCreated()
     {
@@ -216,6 +229,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
+    // Admin mag een bestaande blogpost updaten en krijgt 204 No Content
     [Fact]
     public async Task PutBlogpost_LoggedInAsAdminWithExistingId_ReturnsNoContent()
     {
@@ -232,6 +246,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
+    // Editor krijgt 404 Not Found bij updaten van een niet-bestaand blogpost-ID
     [Fact]
     public async Task PutBlogpost_LoggedInAsEditorWithNonExistingId_ReturnsNotFound()
     {
@@ -247,6 +262,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    // Admin mag een bestaande blogpost verwijderen en krijgt 204 No Content
     [Fact]
     public async Task DeleteBlogpost_LoggedInAsAdminWithExistingId_ReturnsNoContent()
     {
@@ -262,6 +278,7 @@ public class BlogpostsTest : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
+    // Editor krijgt 404 Not Found bij verwijderen van een niet-bestaand blogpost-ID
     [Fact]
     public async Task DeleteBlogpost_LoggedInAsEditorWithNonExistingId_ReturnsNotFound()
     {

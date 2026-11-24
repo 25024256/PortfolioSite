@@ -12,54 +12,52 @@ public class AuthTest : IClassFixture<WebApplicationFactory<Program>>
     private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
 
+    // Start echte API Program als testserver
     public AuthTest(WebApplicationFactory<Program> factory)
     {
         _factory = factory;
         _client = factory.CreateClient();
     }
 
+    // Registreren met geldige gegevens en sterk wachtwoord moet 200 OK geven
     [Fact]
     public async Task Register_ValidCredentials_ReturnsOk()
     {
         // Arrange
+        var email = $"test_{Guid.NewGuid()}@example.com";
         var url = "/api/auth/register";
-        var registerRequest = new
-        {
-            email = $"newuser_{Guid.NewGuid()}@example.com",
-            password = "StrongPassword123!"
-        };
+        var payload = new { email, password = "TestPassword123!" };
 
         // Act
-        var response = await _client.PostAsJsonAsync(url, registerRequest);
+        var response = await _client.PostAsJsonAsync(url, payload);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // Registreren met een te zwak wachtwoord moet 400 Bad Request geven
     [Fact]
     public async Task Register_WeakPassword_ReturnsBadRequest()
     {
         // Arrange
+        var email = $"test_{Guid.NewGuid()}@example.com";
         var url = "/api/auth/register";
-        var registerRequest = new
-        {
-            email = $"weakuser_{Guid.NewGuid()}@example.com",
-            password = "123"
-        };
+        var payload = new { email, password = "123" };
 
         // Act
-        var response = await _client.PostAsJsonAsync(url, registerRequest);
+        var response = await _client.PostAsJsonAsync(url, payload);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // Inloggen met geldige gegevens en useCookies=true moet 200 OK en een Set-Cookie header geven
     [Fact]
     public async Task Login_ValidCredentialsWithCookies_ReturnsOkAndSetsCookie()
     {
         // Arrange
-        var email = $"loginuser_{Guid.NewGuid()}@example.com";
-        var password = "StrongPassword123!";
+        var email = $"test_{Guid.NewGuid()}@example.com";
+        var password = "TestPassword123!";
 
         using (var scope = _factory.Services.CreateScope())
         {
@@ -69,35 +67,36 @@ public class AuthTest : IClassFixture<WebApplicationFactory<Program>>
         }
 
         var url = "/api/auth/login?useCookies=true";
-        var loginRequest = new { email, password };
+        var payload = new { email, password };
 
         // Act
-        var response = await _client.PostAsJsonAsync(url, loginRequest);
+        var response = await _client.PostAsJsonAsync(url, payload);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.Contains("Set-Cookie"));
     }
 
+    // Inloggen met een verkeerd wachtwoord moet 401 Unauthorized geven
     [Fact]
     public async Task Login_InvalidPassword_ReturnsUnauthorized()
     {
         // Arrange
-        var email = $"wrongpass_{Guid.NewGuid()}@example.com";
-        var correctPassword = "StrongPassword123!";
+        var email = $"test_{Guid.NewGuid()}@example.com";
+        var password = "TestPassword123!";
 
         using (var scope = _factory.Services.CreateScope())
         {
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
             var user = new IdentityUser { UserName = email, Email = email, EmailConfirmed = true };
-            await userManager.CreateAsync(user, correctPassword);
+            await userManager.CreateAsync(user, password);
         }
 
         var url = "/api/auth/login?useCookies=true";
-        var loginRequest = new { email, password = "WrongPassword999!" };
+        var payload = new { email, password = "WrongPassword999!" };
 
         // Act
-        var response = await _client.PostAsJsonAsync(url, loginRequest);
+        var response = await _client.PostAsJsonAsync(url, payload);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
