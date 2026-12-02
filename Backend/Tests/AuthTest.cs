@@ -7,6 +7,9 @@ using Xunit;
 
 namespace Tests;
 
+// WebApplicationFactory test echte HTTP-verzoeken of je hele API-pipeline en autorisatie samenwerken, 
+// terwijl testisolatie ervoor zorgt dat tests onafhankelijk en herhaalbaar blijft,
+// zonder de ontwikkeldatabase te vervuilen.
 public class AuthTest : IClassFixture<WebApplicationFactory<Program>>
 {
     private readonly WebApplicationFactory<Program> _factory;

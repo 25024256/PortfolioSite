@@ -19,7 +19,7 @@ This repository also contains the backend API for my portfolio.
 3. The tables are managed via EF Core Migrations. Run the following command to create the database:
    ```bash
    dotnet ef database update
-
+   ```
 
 ## Backend API (.NET 10)
 
@@ -29,6 +29,41 @@ RESTful Web API gebouwd met **.NET 10**, **Entity Framework Core (SQL Server)** 
 
 ```text
 Backend/
-├── Backend.sln        # Solution-bestand voor de backend
+├── Backend.slnx       # Solution-bestand voor de backend
 ├── PortfolioAPI/      # Minimal API met Projects, Blogposts en Identity Auth
 └── Tests/             # xUnit integratietests (32 tests)
+```
+## Database Configuration & Creation
+
+```text
+Ensure SQL Server is running locally.
+
+The connection string is located in appsettings.json under DefaultConnection and points to the local database PortfolioDB.
+
+The tables are managed via EF Core Migrations. When starting the API, DbSeeder.SeedAsync applies pending migrations and ensures the roles Gast, Editor, and Admin exist in AspNetRoles. You can also apply migrations manually from the PortfolioAPI directory:
+```
+```bash
+dotnet ef database update
+```
+### Registratie en lokale roltoekenning (Gast, Editor, Admin)
+Er staan geen wachtwoorden of geheime sleutels in deze repository.
+
+Nieuwe gebruiker (Gast): Registreer via POST /api/auth/register (bijvoorbeeld via Swagger). Elke nieuwe gebruiker krijgt automatisch de rol Gast.
+
+Lokale toekenning van Editor of Admin: Koppel lokaal in je ontwikkeldatabase (PortfolioDB) het Id van de gebruiker (AspNetUsers) aan het Id van de rol Editor of Admin (AspNetRoles) in de tabel AspNetUserRoles:
+
+```SQL
+SELECT Id, Email, UserName FROM AspNetUsers;
+SELECT Id, Name FROM AspNetRoles;
+
+INSERT INTO AspNetUserRoles (UserId, RoleId)
+VALUES ('<JOUW-USER-ID>', '<JOUW-ROLE-ID>');
+```
+Opnieuw inloggen: Log na een rolwijziging opnieuw in via POST /api/auth/login?useCookies=true (of in Swagger) zodat de sessie/cookie de bijgewerkte rol-claims bevat.
+
+## Tests uitvoeren (dotnet test)
+Voer vanuit de map Backend/ het volgende commando uit om de xUnit-integratietests te draaien:
+
+```bash
+dotnet test
+```
