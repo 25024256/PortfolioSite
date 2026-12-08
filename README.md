@@ -4,7 +4,15 @@ Welcome to my web development portfolio!
 👉 [Click here to view my live website](https://25024256.github.io/PortfolioSite/)
 
 ## Frontend 
+Start de frontend lokaal (vanuit de frontend-map):
 
+```bash
+npm ci
+npm run dev
+Voor de lokale koppeling met de backend (http://localhost:5255) en de frontend (http://localhost:5173) gebruikt de frontend-client credentials: 'include' voor sessiecookies en stuurt bij mutaties een CSRF-token mee. Voor een productiebuild gebruik je:
+
+Bash
+npm run build
 
 ## Backend API Specifications
 This repository also contains the backend API for my portfolio.
