@@ -33,15 +33,14 @@ public static class BlogpostEndpoints
             return Results.Ok(dto);
         });
 
-
         // POST new blogpost, 201 created
         group.MapPost("/", async (BlogpostRequestDto request, PortfolioContext db) =>
         {
             var nieuweBlogpost = new Blogpost
             {
-                Titel = request.Titel,
-                Inhoud = request.Inhoud,
-                Publicatiedatum = request.Datum
+                Titel = request.Titel ?? string.Empty,
+                Inhoud = request.Inhoud ?? string.Empty,
+                Publicatiedatum = DateTime.UtcNow,
             };
 
             db.Blogposts.Add(nieuweBlogpost);
@@ -54,14 +53,16 @@ public static class BlogpostEndpoints
         }).RequireAuthorization(policy => policy.RequireRole("Editor", "Admin"));
 
         // PUT edit blogpost, 204 NoContent or 404 NotFound
-        group.MapPut("/{id:int}", async (int id, BlogpostRequestDto request, PortfolioContext db)=>
+        group.MapPut("/{id:int}", async (int id, BlogpostRequestDto request, PortfolioContext db) =>
         {
             var bestaandeBlogpost = await db.Blogposts.FindAsync(id);
             if (bestaandeBlogpost is null) return Results.NotFound();
 
-            bestaandeBlogpost.Titel = request.Titel;
-            bestaandeBlogpost.Inhoud = request.Inhoud;
-            bestaandeBlogpost.Publicatiedatum = request.Datum;
+            bestaandeBlogpost.Titel = request.Titel ?? bestaandeBlogpost.Titel;
+            bestaandeBlogpost.Inhoud = request.Inhoud ?? bestaandeBlogpost.Inhoud;
+            bestaandeBlogpost.Publicatiedatum = bestaandeBlogpost.Publicatiedatum == default
+                ? DateTime.UtcNow
+                : bestaandeBlogpost.Publicatiedatum;
 
             await db.SaveChangesAsync();
             return Results.NoContent();

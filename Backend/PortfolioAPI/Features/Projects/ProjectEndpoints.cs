@@ -9,7 +9,7 @@ public static class ProjectEndpoints
     {
         var group = app.MapGroup("/api/projects").WithTags("Projects");
 
-        //GET all projects, 200 OK 
+        // GET all projects, 200 OK 
         group.MapGet("/", async (PortfolioContext db) =>
         {
             var projects = await db.Projects.ToListAsync();
@@ -21,7 +21,7 @@ public static class ProjectEndpoints
             return Results.Ok(dtos);
         });
 
-        //GET on Id and on 1 project, 200 OK or 404 NotFound
+        // GET on Id and on 1 project, 200 OK or 404 NotFound
         group.MapGet("/{id:int}", async (int id, PortfolioContext db) =>
         {
             var p = await db.Projects.FindAsync(id);
@@ -33,17 +33,16 @@ public static class ProjectEndpoints
             return Results.Ok(dto);
         });
 
-
         // POST new project, 201 created
         group.MapPost("/", async (ProjectRequestDto request, PortfolioContext db) =>
         {
             var nieuwProject = new Project
             {
-                Titel = request.Titel,
-                Beschrijving = request.Beschrijving,
-                Categorie = request.Categorie,
-                GitHubUrl = request.GitHubUrl,
-                Datum = request.Datum
+                Titel = request.Titel ?? string.Empty,
+                Beschrijving = request.Beschrijving ?? string.Empty,
+                Categorie = string.IsNullOrWhiteSpace(request.Categorie) ? "Algemeen" : request.Categorie,
+                GitHubUrl = string.IsNullOrWhiteSpace(request.GitHubUrl) ? "https://github.com" : request.GitHubUrl,
+                Datum = DateTime.UtcNow,
             };
 
             db.Projects.Add(nieuwProject);
@@ -55,17 +54,23 @@ public static class ProjectEndpoints
             return Results.Created($"/api/projects/{nieuwProject.Id}", responseDto);
         }).RequireAuthorization(policy => policy.RequireRole("Editor", "Admin"));
 
-        //PUT edit project, 204 NoContent or 404 NotFound
-        group.MapPut("/{id:int}", async (int id, ProjectRequestDto request, PortfolioContext db)=>
+        // PUT edit project, 204 NoContent or 404 NotFound
+        group.MapPut("/{id:int}", async (int id, ProjectRequestDto request, PortfolioContext db) =>
         {
             var bestaandProject = await db.Projects.FindAsync(id);
             if (bestaandProject is null) return Results.NotFound();
 
-            bestaandProject.Titel = request.Titel;
-            bestaandProject.Beschrijving = request.Beschrijving;
-            bestaandProject.Categorie = request.Categorie;
-            bestaandProject.GitHubUrl = request.GitHubUrl;
-            bestaandProject.Datum = request.Datum;
+            bestaandProject.Titel = request.Titel ?? bestaandProject.Titel;
+            bestaandProject.Beschrijving = request.Beschrijving ?? bestaandProject.Beschrijving;
+            bestaandProject.Categorie = string.IsNullOrWhiteSpace(request.Categorie)
+                ? bestaandProject.Categorie
+                : request.Categorie;
+            bestaandProject.GitHubUrl = string.IsNullOrWhiteSpace(request.GitHubUrl)
+                ? bestaandProject.GitHubUrl
+                : request.GitHubUrl;
+            bestaandProject.Datum = bestaandProject.Datum == default
+                ? DateTime.UtcNow
+                : bestaandProject.Datum;
 
             await db.SaveChangesAsync();
             return Results.NoContent();

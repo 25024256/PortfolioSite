@@ -11,6 +11,21 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
+// Registreert antiforgery-service voor het ophalen en valideren van CSRF-tokens
+builder.Services.AddAntiforgery();
+
+// Staat verzoeken met cookies toe vanaf de React-frontend
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("FrontendCors", policy =>
+    {
+        policy.WithOrigins("http://localhost:5173")
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
+
 // Koppelt PortfolioContext aan SQL Server via DefaultConnection
 builder.Services.AddDbContext<PortfolioContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -39,6 +54,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// Moet vóór authenticatie, autorisatie en endpoints staan
+app.UseCors("FrontendCors");
 
 // Authenticatie en autorisatie moeten vóór de endpoints staan
 app.UseAuthentication();
