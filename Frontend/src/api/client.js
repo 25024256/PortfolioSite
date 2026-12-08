@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:5255';
+const API_BASE = import.meta.env.DEV ? 'http://localhost:5255' : '';
 
 // Haalt een CSRF-token op voordat we data wijzigen (POST, PUT, DELETE)
 async function getCsrfToken() {
