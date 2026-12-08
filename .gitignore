@@ -30,3 +30,8 @@ Thumbs.db
 *.ntvs*
 *.njsproj
 *.sw?
+
+# Omgevingsvariabelen / lokale geheimen
+.env
+.env.*
+!.env.example

@@ -1,0 +1,6 @@
+services:
+  opdracht1:
+    image: opdracht1
+    build:
+      context: .
+      dockerfile: ./Dockerfile
