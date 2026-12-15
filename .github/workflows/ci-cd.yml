@@ -1,188 +1,48 @@
-name: Portfolio CI en CD
 
-# Start controles bij PR's en pushes op main, en start handmatig via de Actions-tab
+name: Portfolio CI
+
 on:
   pull_request:
-    branches: [main]
+    branches:
+      - main
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
-# Standaard alleen leestoegang tot de repository; per deploy-job vragen we OIDC-token aan
 permissions:
   contents: read
 
-# Voorkomt dat meerdere runs op dezelfde branch/ref door elkaar lopen
 concurrency:
-  group: portfolio-${{ github.ref }}
-  cancel-in-progress: false
-
-# Pas deze waarden aan naar jouw eigen projectbestanden en DbContext
-env:
-  API_PROJECT: Backend/PortfolioAPI/PortfolioAPI.csproj # Controleer het exacte pad naar je API-.csproj
-  TEST_PROJECT: Backend/PortfolioAPI.Tests/PortfolioAPI.Tests.csproj # Pas aan naar jouw testproject
-  DB_CONTEXT: AppDbContext # Pas aan naar de naam van jouw DbContext
+  group: portfolio-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  # 1. Controle-job: voert backendtests en de React-productiebuild uit.
-  # Als hier iets faalt, worden publish en deploy automatisch overgeslagen.
   verify:
+    name: Test en build
     runs-on: ubuntu-latest
+
     steps:
-      - name: Code uitchecken
-        uses: actions/checkout@v7
+      - name: Repository ophalen
+        uses: actions/checkout@v4
 
-      - name: .NET SDK instellen
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0'
-
-      - name: Node.js instellen
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-
-      - name: Bestaande backendtests draaien
-        run: dotnet test "$TEST_PROJECT" -c Release
-
-      - name: Frontend-productiebuild uitvoeren
-        working-directory: Frontend
-        run: |
-          npm ci
-          npm run build
-
-  # 2. Bouwt de API- en Frontend-images en pusht ze naar Azure Container Registry (ACR).
-  # Draait alleen na een geslaagde verify-job en niet op pull requests.
-  publish:
-    needs: verify
-    if: vars.ENABLE_AZURE_DEPLOYMENT == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    environment: azure
-    permissions:
-      contents: read
-      id-token: write # Nodig voor veilige aanmelding bij Azure zonder langlopende wachtwoorden
-    steps:
-      - name: Code uitchecken
-        uses: actions/checkout@v7
-
-      - name: Aanmelden bij Azure
-        uses: azure/login@v3
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Aanmelden bij Container Registry
-        env:
-          ACR_NAME: ${{ vars.ACR_NAME }}
-        run: az acr login --name "$ACR_NAME"
-
-      - name: Docker Buildx instellen
-        uses: docker/setup-buildx-action@v4
-
-      - name: Backend-image bouwen en pushen
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: Backend/Dockerfile
-          push: true
-          platforms: linux/amd64
-          build-args: API_PROJECT=${{ env.API_PROJECT }}
-          tags: ${{ vars.ACR_LOGIN_SERVER }}/portfolio-api:${{ github.sha }}
-
-      - name: Frontend-image bouwen en pushen
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: Frontend/Dockerfile
-          push: true
-          platforms: linux/amd64
-          tags: ${{ vars.ACR_LOGIN_SERVER }}/portfolio-web:${{ github.sha }}
-
-  # 3. Past eventuele migraties toe en werkt de Azure Container Apps bij met de nieuwe images.
-  deploy:
-    needs: publish
-    runs-on: ubuntu-latest
-    environment: azure
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
-      SQL_SERVER: ${{ vars.SQL_SERVER }} # Pas aan naar jouw Azure-databaseservernaam
-      API_APP: ${{ vars.API_APP }}
-      WEB_APP: ${{ vars.WEB_APP }}
-      ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
-      DB_CONNECTION: ${{ secrets.DB_CONNECTION }} # Connectionstring staat veilig in GitHub Secrets
-      FIREWALL_RULE: gh-${{ github.run_id }}-${{ github.run_attempt }}
-    steps:
-      - name: Code uitchecken
-        uses: actions/checkout@v7
-
-      - name: .NET SDK instellen
-        uses: actions/setup-dotnet@v6
+      - name: .NET installeren
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
-      - name: Aanmelden bij Azure
-        uses: actions/login@v3
+      - name: Backend testen
+        run: dotnet test Backend/PortfolioAPI.Tests/PortfolioAPI.Tests.csproj --configuration Release
+
+      - name: Node.js installeren
+        uses: actions/setup-node@v4
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          node-version: '22'
 
-      - name: Tijdelijke firewallregel openen voor GitHub runner
-        run: |
-          set -euo pipefail
-          RUNNER_IP=$(curl -4fsS https://api.ipify.org)
-          # Let op: dit voorbeeld is voor PostgreSQL Flexible Server; pas dit aan als je Azure SQL Database gebruikt
-          az postgres flexible-server firewall-rule create \
-            --resource-group "$RESOURCE_GROUP" --name "$SQL_SERVER" \
-            --rule-name "$FIREWALL_RULE" \
-            --start-ip-address "$RUNNER_IP" --end-ip-address "$RUNNER_IP" \
-            --output none
+      - name: Frontend dependencies installeren
+        working-directory: Frontend
+        run: npm ci
 
-      - name: EF Core-migraties uitvoeren
-        run: |
-          set -euo pipefail
-          dotnet tool restore
-          mkdir -p out
-          dotnet ef migrations bundle \
-            --project "$API_PROJECT" --startup-project "$API_PROJECT" \
-            --context "$DB_CONTEXT" --configuration Release \
-            --self-contained --target-runtime linux-x64 --output out/efbundle
-          cp "$(dirname "$API_PROJECT")/appsettings.json" out/appsettings.json
-          cd out
-          ./efbundle --connection "$DB_CONNECTION"
-
-      - name: Tijdelijke firewallregel altijd opruimen
-        if: always()
-        run: |
-          # Let op: pas dit ook aan als je Azure SQL Database gebruikt
-          az postgres flexible-server firewall-rule delete \
-            --resource-group "$RESOURCE_GROUP" --name "$SQL_SERVER" \
-            --rule-name "$FIREWALL_RULE" --yes --output none
-
-      - name: Nieuwe API-containerversie uitrollen
-        run: |
-          az containerapp ingress enable -g "$RESOURCE_GROUP" -n "$API_APP" \
-            --type internal --target-port 8080 --transport auto --output none
-          az containerapp update -g "$RESOURCE_GROUP" -n "$API_APP" \
-            --image "$ACR_LOGIN_SERVER/portfolio-api:${{ github.sha }}" --output none
-
-      - name: Nieuwe Frontend-containerversie uitrollen
-        run: |
-          set -euo pipefail
-          API_HOST=$(az containerapp show -g "$RESOURCE_GROUP" -n "$API_APP" \
-            --query properties.configuration.ingress.fqdn -o tsv)
-          az containerapp ingress enable -g "$RESOURCE_GROUP" -n "$WEB_APP" \
-            --type external --target-port 8080 --transport auto --output none
-          az containerapp update -g "$RESOURCE_GROUP" -n "$WEB_APP" \
-            --image "$ACR_LOGIN_SERVER/portfolio-web:${{ github.sha }}" \
-            --set-env-vars "API_ORIGIN=https://$API_HOST" --output none
-
-      - name: Live website-URL in workflow-samenvatting tonen
-        run: |
-          WEB_HOST=$(az containerapp show -g "$RESOURCE_GROUP" -n "$WEB_APP" \
-            --query properties.configuration.ingress.fqdn -o tsv)
-          printf 'Website: https://%s\n' "$WEB_HOST" >> "$GITHUB_STEP_SUMMARY"
+      - name: Frontend bouwen
+        working-directory: Frontend
+        run: npm run build
