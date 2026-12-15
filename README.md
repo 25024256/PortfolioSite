@@ -1,6 +1,6 @@
 # My Portfolio
 
-Welcome to my web development portfolio! 
+Welcome to my web development portfolio!  
 👉 [Click here to view my live website](https://25024256.github.io/PortfolioSite/)
 
 ## Frontend 
@@ -31,7 +31,7 @@ This repository also contains the backend API for my portfolio.
 
 ## Backend API (.NET 10)
 
-RESTful Web API gebouwd met **.NET 10**, **Entity Framework Core (SQL Server)** en **ASP.NET Core Identity** met rolgebaseerde autorisatie (RBAC).
+RESTful Web API gebouwd met **.NET 10**, **Entity Framework Core (SQL Server)** en **ASP.NET Core Identity** met rolgebaseerde autorisatie (RBAC), opgezet volgens **Vertical Slice Architecture** (`Projects`, `Blogposts` en `Auth`).
 
 ### Projectstructuur (`Backend/`)
 
