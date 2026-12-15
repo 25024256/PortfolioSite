@@ -5,6 +5,7 @@ using PortfolioAPI.Features.Projects;
 
 namespace PortfolioAPI.Data;
 
+// Past migraties toe en vult rollen en initiële data aan bij opstarten (zonder wachtwoorden in code)
 public static class DbSeeder
 {
     public static async Task SeedAsync(IServiceProvider services)
@@ -12,12 +13,12 @@ public static class DbSeeder
         using var scope = services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PortfolioContext>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
 
+        // Pas openstaande database-migraties toe
         await context.Database.MigrateAsync();
 
-        // Make roles
-        string[] roles = ["Admin", "Editor"];
+        // Maak de rollen aan in AspNetRoles als ze nog niet bestaan
+        string[] roles = ["Gast", "Admin", "Editor"];
         foreach (var role in roles)
         {
             if (!await roleManager.RoleExistsAsync(role))
@@ -26,11 +27,7 @@ public static class DbSeeder
             }
         }
 
-        // Creating standard Admin and Editor accounts
-        await EnsureUserWithRoleAsync(userManager, "admin@portfolio.nl", "Admin123!", "Admin");
-        await EnsureUserWithRoleAsync(userManager, "editor@portfolio.nl", "Editor123!", "Editor");
-
-        // Adding starting data from projectlist.js
+        // Voeg initiële projecten toe als de tabel nog leeg is
         if (!await context.Projects.AnyAsync())
         {
             context.Projects.AddRange(
@@ -69,7 +66,7 @@ public static class DbSeeder
             );
         }
 
-        // Adding starting data from blog.html
+        // Voeg initiële blogposts toe als de tabel nog leeg is
         if (!await context.Blogposts.AnyAsync())
         {
             context.Blogposts.AddRange(
@@ -95,34 +92,5 @@ public static class DbSeeder
         }
 
         await context.SaveChangesAsync();
-    }
-
-    private static async Task EnsureUserWithRoleAsync(
-        UserManager<IdentityUser> userManager,
-        string email,
-        string password,
-        string role)
-    {
-        var user = await userManager.FindByEmailAsync(email);
-        if (user is null)
-        {
-            user = new IdentityUser
-            {
-                UserName = email,
-                Email = email,
-                EmailConfirmed = true
-            };
-
-            var result = await userManager.CreateAsync(user, password);
-            if (!result.Succeeded)
-            {
-                return;
-            }
-        }
-
-        if (!await userManager.IsInRoleAsync(user, role))
-        {
-            await userManager.AddToRoleAsync(user, role);
-        }
     }
 }

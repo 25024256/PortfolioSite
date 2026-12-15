@@ -3,11 +3,31 @@
 Welcome to my web development portfolio!  
 👉 [Click here to view my live website](https://25024256.github.io/PortfolioSite/)
 
-## Frontend
+## Frontend 
+Start de frontend lokaal (vanuit de frontend-map):
 
-Single Page Application (SPA) in ontwikkeling in de map `Frontend/`.
+```bash
+npm ci
+npm run dev
+Voor de lokale koppeling met de backend (http://localhost:5255) en de frontend (http://localhost:5173) gebruikt de frontend-client credentials: 'include' voor sessiecookies en stuurt bij mutaties een CSRF-token mee. Voor een productiebuild gebruik je:
 
----
+Bash
+npm run build
+
+## Backend API Specifications
+This repository also contains the backend API for my portfolio.
+
+- **Framework:** .NET 10.0 ASP.NET Core Web API
+- **API Style & Architecture:** Minimal APIs structured according to Vertical Slice Architecture (divided into `Features/Projects` and `Features/Blogposts`).
+- **Database:** SQL Server via Entity Framework Core.
+
+### Database Configuration & Creation
+1. Ensure SQL Server (Express) is running locally.
+2. The connection string is located in `appsettings.json` under `DefaultConnection` and points to the local database `PortfolioDB`.
+3. The tables are managed via EF Core Migrations. Run the following command to create the database:
+   ```bash
+   dotnet ef database update
+   ```
 
 ## Backend API (.NET 10)
 
@@ -21,50 +41,37 @@ Backend/
 ├── PortfolioAPI/      # Minimal API met Projects, Blogposts en Identity Auth
 └── Tests/             # xUnit integratietests (32 tests)
 ```
-## Database, Migraties & API Opstarten
-1. Controleer of SQL Server (Express) lokaal draait. De connection string (DefaultConnection) staat in Backend/PortfolioAPI/appsettings.json en verwijst standaard naar de lokale database PortfolioDB.
-
-2. Open een terminal in Backend/PortfolioAPI en pas de EF Core- en Identity-migraties toe:
+## Database Configuration & Creation
 
 ```text
-PowerShell
-cd Backend/PortfolioAPI
+Ensure SQL Server is running locally.
+
+The connection string is located in appsettings.json under DefaultConnection and points to the local database PortfolioDB.
+
+The tables are managed via EF Core Migrations. When starting the API, DbSeeder.SeedAsync applies pending migrations and ensures the roles Gast, Editor, and Admin exist in AspNetRoles. You can also apply migrations manually from the PortfolioAPI directory:
+```
+```bash
 dotnet ef database update
 ```
+### Registratie en lokale roltoekenning (Gast, Editor, Admin)
+Er staan geen wachtwoorden of geheime sleutels in deze repository.
 
-3. Start de API:
+Nieuwe gebruiker (Gast): Registreer via POST /api/auth/register (bijvoorbeeld via Swagger). Elke nieuwe gebruiker krijgt automatisch de rol Gast.
 
-```text
-PowerShell
-dotnet run
+Lokale toekenning van Editor of Admin: Koppel lokaal in je ontwikkeldatabase (PortfolioDB) het Id van de gebruiker (AspNetUsers) aan het Id van de rol Editor of Admin (AspNetRoles) in de tabel AspNetUserRoles:
+
+```SQL
+SELECT Id, Email, UserName FROM AspNetUsers;
+SELECT Id, Name FROM AspNetRoles;
+
+INSERT INTO AspNetUserRoles (UserId, RoleId)
+VALUES ('<JOUW-USER-ID>', '<JOUW-ROLE-ID>');
 ```
-4. Open Swagger UI in de browser via http://localhost:5255/swagger.
+Opnieuw inloggen: Log na een rolwijziging opnieuw in via POST /api/auth/login?useCookies=true (of in Swagger) zodat de sessie/cookie de bijgewerkte rol-claims bevat.
 
-## Rollen & Gebruikersbeheer (Gast, Editor, Admin)
-Registratie (Gast): Nieuwe gebruikers kunnen zich registreren via POST /api/auth/register en krijgen automatisch de rol Gast. Deze rol heeft alleen leesrechten (GET). Publieke registratie kent nooit de rol Editor of Admin toe.
+## Tests uitvoeren (dotnet test)
+Voer vanuit de map Backend/ het volgende commando uit om de xUnit-integratietests te draaien:
 
-Inloggen (Cookies): Inloggen verloopt via POST /api/auth/login?useCookies=true, waarna de API een httpOnly authenticatiecookie teruggeeft.
-
-Editor & Admin rechten: Aanmaken, wijzigen en verwijderen (POST, PUT, DELETE) op /api/projects en /api/blogposts is uitsluitend toegestaan voor gebruikers met de rol Editor of Admin. Zonder geldige sessie geeft de API 401 Unauthorized; zonder vereiste rol geeft de API 403 Forbidden.
-
-Lokaal toekennen van rollen:
-
-Bij het opstarten maakt DbSeeder automatisch de rollen Gast, Editor en Admin aan en voorziet lokale testaccounts van deze rollen.
-
-Daarnaast kan een rol handmatig in de lokale SQL Server-database worden toegekend door in de tabel AspNetUserRoles het UserId (uit AspNetUsers) te koppelen aan het RoleId van Editor of Admin (uit AspNetRoles). Na een rolwijziging moet de gebruiker opnieuw inloggen.
-
-## API Endpoints
-Authentication: POST /api/auth/register, POST /api/auth/login?useCookies=true, POST /api/auth/refresh, GET /api/auth/manage/info
-
-Projects: GET /api/projects, GET /api/projects/{id} (publiek) | POST, PUT, DELETE /api/projects (Editor / Admin)
-
-Blogposts: GET /api/blogposts, GET /api/blogposts/{id} (publiek) | POST, PUT, DELETE /api/blogposts (Editor / Admin)
-
-## Geautomatiseerde Tests uitvoeren (dotnet test)
-De integratietests staan in het afzonderlijke testproject Backend/Tests (xUnit + WebApplicationFactory) en zijn opgezet volgens het Arrange-Act-Assert (AAA) patroon. Voer alle 32 tests uit vanuit de map Backend:
-
-```text
-PowerShell
-cd Backend
+```bash
 dotnet test
 ```
