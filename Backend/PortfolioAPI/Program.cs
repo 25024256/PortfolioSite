@@ -14,12 +14,20 @@ builder.Services.AddSwaggerGen();
 // Registreert antiforgery-service voor het ophalen en valideren van CSRF-tokens
 builder.Services.AddAntiforgery();
 
-// Staat verzoeken met cookies toe vanaf de React-frontend
+// Leest toegestane frontend-URL's uit configuratie/omgevingsvariabelen en staat cookies toe
+var frontendOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendCors", policy =>
     {
-        policy.WithOrigins("http://localhost:5173")
+        var origins = (frontendOrigins is { Length: > 0 })
+            ? frontendOrigins
+            : new[] { "http://localhost:5173" };
+
+        policy.WithOrigins(origins)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();

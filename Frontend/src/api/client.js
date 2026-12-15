@@ -1,10 +1,12 @@
+// Basis-URL voor de API: in dev direct naar de lokale backend, anders relatieve paden
 const API_BASE = import.meta.env.DEV ? 'http://localhost:5255' : '';
 
 // Haalt een CSRF-token op voordat we data wijzigen (POST, PUT, DELETE)
-async function getCsrfToken() {
+async function getCsrfToken(signal) {
   const res = await fetch(`${API_BASE}/api/security/csrf`, {
     credentials: 'include', // stuurt sessiecookie mee
     cache: 'no-store', // voorkomt een oud token uit de cache
+    signal,
   });
   if (!res.ok) throw new Error('CSRF-token ophalen mislukt.');
   const data = await res.json();
@@ -23,7 +25,7 @@ export async function api(path, options = {}) {
 
   // Bij schrijfverzoeken (geen GET) eerst het CSRF-token in de header zetten
   if (method !== 'GET') {
-    headers['X-CSRF-TOKEN'] = await getCsrfToken();
+    headers['X-CSRF-TOKEN'] = await getCsrfToken(options.signal);
   }
 
   const res = await fetch(`${API_BASE}/api${path}`, {
@@ -31,15 +33,20 @@ export async function api(path, options = {}) {
     credentials: 'include', // zorgt dat de login-sessiecookie meegaat
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    signal: options.signal,
   });
 
-  // Duidelijke melding bij veelvoorkomende HTTP-fouten
+  // Duidelijke melding bij veelvoorkomende HTTP-fouten en HTTP-status op de error bewaren
   if (!res.ok) {
-    if (res.status === 400) throw new Error('Ongeldige invoer (400).');
-    if (res.status === 401) throw new Error('Niet ingelogd (401).');
-    if (res.status === 403) throw new Error('Geen rechten (403).');
-    if (res.status === 404) throw new Error('Niet gevonden (404).');
-    throw new Error(`Fout (${res.status}).`);
+    let message = `Fout (${res.status}).`;
+    if (res.status === 400) message = 'Ongeldige invoer of ongeldig verzoek (400).';
+    if (res.status === 401) message = 'Niet ingelogd (401).';
+    if (res.status === 403) message = 'Geen rechten (403).';
+    if (res.status === 404) message = 'Item niet gevonden (404).';
+
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
   }
 
   // 204 No Content heeft geen JSON-body
