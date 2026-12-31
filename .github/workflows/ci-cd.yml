@@ -29,12 +29,12 @@ jobs:
         image: mcr.microsoft.com/mssql/server:2022-latest
         env:
           ACCEPT_EULA: Y
-          MSSQL_SA_PASSWORD: ${{ secrets.SQL_SA_PASSWORD }}
+          MSSQL_SA_PASSWORD: ${{ vars.SQL_SA_PASSWORD }}
         ports:
           - 1433:1433
         options: >-
           --health-cmd "/opt/mssql-tools18/bin/sqlcmd
-          -S localhost -U sa -P '${{ secrets.SQL_SA_PASSWORD }}'
+          -S localhost -U sa -P '${{ vars.SQL_SA_PASSWORD }}'
           -C -Q 'SELECT 1' || exit 1"
           --health-interval 10s
           --health-timeout 5s
