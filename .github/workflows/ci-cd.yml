@@ -18,49 +18,57 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 1. Testen tegen een tijdelijke SQL Server en frontend bouwen
+  # 1. Backend-tests tegen een tijdelijke SQL Server-container en frontend bouwen
   verify:
     name: Test en build
     runs-on: ubuntu-latest
     environment: azure
 
-    services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
-        env:
-          ACCEPT_EULA: Y
-          MSSQL_SA_PASSWORD: ${{ vars.SQL_SA_PASSWORD }}
-        ports:
-          - 1433:1433
-        options: >-
-          --health-cmd "/opt/mssql-tools18/bin/sqlcmd
-          -S localhost -U sa -P '${{ vars.SQL_SA_PASSWORD }}'
-          -C -Q 'SELECT 1' || exit 1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 20
-          --health-start-period 30s
-
-    env:
-      ConnectionStrings__DefaultConnection: "Server=localhost,1433;Database=PortfolioTest;User Id=sa;Password=${{ secrets.SQL_SA_PASSWORD }};TrustServerCertificate=True;Encrypt=True"
-
     steps:
+      # Code uit de repository halen
       - name: Repository ophalen
         uses: actions/checkout@v4
 
+      # .NET 10 SDK klaarmzetten voor de backend-tests
       - name: .NET installeren
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
+      # Tijdelijke SQL Server starten in Docker (zonder services-blok om poort/secret-fouten te vermijden)
+      # Genereert per run een wachtwoord, maskeert het in logs en zet de connection string in GITHUB_ENV
+      - name: Tijdelijke SQL Server starten voor tests
+        run: |
+          SA_PASSWORD="Ci$(openssl rand -hex 12)!"
+          echo "::add-mask::$SA_PASSWORD"
+
+          docker run -d --name testsql \
+            -e ACCEPT_EULA=Y \
+            -e MSSQL_SA_PASSWORD="$SA_PASSWORD" \
+            -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+
+          for i in $(seq 1 40); do
+            if docker exec testsql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$SA_PASSWORD" -C -Q "SELECT 1" > /dev/null 2>&1; then
+              echo "SQL Server is klaar"
+              break
+            fi
+            sleep 3
+          done
+
+          echo "ConnectionStrings__DefaultConnection=Server=localhost,1433;Database=PortfolioTest;User Id=sa;Password=$SA_PASSWORD;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
+
+      # Backend-tests draaien met de connection string uit GITHUB_ENV
       - name: Backend testen
         run: dotnet test Backend/Tests/Tests.csproj --configuration Release
 
+      # Node.js 22 klaarmzetten voor de React-build
       - name: Node.js installeren
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
+      # Dependencies en productiebuild van de frontend uitvoeren
       - name: Frontend dependencies installeren
         working-directory: Frontend
         run: npm ci
@@ -69,7 +77,7 @@ jobs:
         working-directory: Frontend
         run: npm run build
 
-  # 2. Docker-images bouwen en pushen naar ACR (alleen op main)
+  # 2. Docker-images bouwen en pushen naar Azure Container Registry (alleen op main)
   publish:
     name: Images bouwen en pushen
     needs: verify
@@ -84,6 +92,7 @@ jobs:
     steps:
       - name: Repository ophalen
         uses: actions/checkout@v4
+      # Inloggen bij Azure via OIDC (geen client secret nodig)
       - name: Azure login (OIDC)
         uses: azure/login@v2
         with:
@@ -92,6 +101,7 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: ACR login
         run: az acr login --name "${{ vars.ACR_NAME }}"
+      # API- en web-image taggen op commit-SHA en pushen naar ACR
       - name: API build & push
         run: |
           docker build -t "$REGISTRY/portfolio-api:${{ github.sha }}" -f Backend/Dockerfile .
@@ -101,7 +111,7 @@ jobs:
           docker build -t "$REGISTRY/portfolio-web:${{ github.sha }}" -f Frontend/Dockerfile .
           docker push "$REGISTRY/portfolio-web:${{ github.sha }}"
 
-  # 3. Nieuwe images uitrollen naar Azure Container Apps
+  # 3. Nieuwe images uitrollen naar Azure Container Apps (alleen op main en als flag aanstaat)
   deploy:
     name: Deploy naar Azure
     needs: publish
@@ -114,6 +124,7 @@ jobs:
     env:
       REGISTRY: ${{ vars.ACR_LOGIN_SERVER }}
     steps:
+      # Opnieuw via OIDC inloggen voor de deploy-job
       - name: Azure login (OIDC)
         uses: azure/login@v2
         with:
@@ -122,6 +133,7 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: CLI extensies zonder vraag
         run: az config set extension.use_dynamic_install=yes_without_prompt
+      # Beide Container Apps updaten naar de zojuist gepushte images
       - name: API updaten
         run: |
           az containerapp update \
