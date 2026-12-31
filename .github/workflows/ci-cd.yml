@@ -22,14 +22,13 @@ jobs:
   verify:
     name: Test en build
     runs-on: ubuntu-latest
-    environment: azure
 
     steps:
       # Code uit de repository halen
       - name: Repository ophalen
         uses: actions/checkout@v4
 
-      # .NET 10 SDK klaarmzetten voor de backend-tests
+      # .NET 10 SDK klaarzetten voor de backend-tests
       - name: .NET installeren
         uses: actions/setup-dotnet@v4
         with:
@@ -62,7 +61,7 @@ jobs:
       - name: Backend testen
         run: dotnet test Backend/Tests/Tests.csproj --configuration Release
 
-      # Node.js 22 klaarmzetten voor de React-build
+      # Node.js 22 klaarzetten voor de React-build
       - name: Node.js installeren
         uses: actions/setup-node@v4
         with:
@@ -88,7 +87,7 @@ jobs:
       id-token: write
       contents: read
     env:
-      REGISTRY: ${{ vars.ACR_LOGIN_SERVER }}
+      REGISTRY: ${{ secrets.ACR_LOGIN_SERVER }}
     steps:
       - name: Repository ophalen
         uses: actions/checkout@v4
@@ -115,7 +114,7 @@ jobs:
   deploy:
     name: Deploy naar Azure
     needs: publish
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: azure
     permissions:
@@ -123,26 +122,31 @@ jobs:
       contents: read
     env:
       REGISTRY: ${{ secrets.ACR_LOGIN_SERVER }}
+      ENABLE_DEPLOY: ${{ secrets.ENABLE_AZURE_DEPLOYMENT }}
     steps:
       # Opnieuw via OIDC inloggen voor de deploy-job
       - name: Azure login (OIDC)
+        if: env.ENABLE_DEPLOY == 'true'
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: CLI extensies zonder vraag
+        if: env.ENABLE_DEPLOY == 'true'
         run: az config set extension.use_dynamic_install=yes_without_prompt
       # Beide Container Apps updaten naar de zojuist gepushte images
       - name: API updaten
+        if: env.ENABLE_DEPLOY == 'true'
         run: |
           az containerapp update \
-            --name "${{ vars.API_APP }}" \
-            --resource-group "${{ vars.RESOURCE_GROUP }}" \
+            --name "${{ secrets.API_APP }}" \
+            --resource-group "${{ secrets.RESOURCE_GROUP }}" \
             --image "$REGISTRY/portfolio-api:${{ github.sha }}"
       - name: Web updaten
+        if: env.ENABLE_DEPLOY == 'true'
         run: |
           az containerapp update \
-            --name "${{ vars.WEB_APP }}" \
-            --resource-group "${{ vars.RESOURCE_GROUP }}" \
+            --name "${{ secrets.WEB_APP }}" \
+            --resource-group "${{ secrets.RESOURCE_GROUP }}" \
             --image "$REGISTRY/portfolio-web:${{ github.sha }}"
