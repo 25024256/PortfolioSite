@@ -1,7 +1,6 @@
-# Naam van de workflow in GitHub Actions (CI = testen/bouwen, CD = pushen/deployen)
-name: Portfolio CI/CD
+# Workflow-naam, triggers en rechten
+name: Portfolio CI
 
-# Wanneer de workflow draait: bij PR's en pushes op main, plus handmatig via workflow_dispatch
 on:
   pull_request:
     branches:
@@ -11,29 +10,25 @@ on:
       - main
   workflow_dispatch:
 
-# Standaard minimale rechten: alleen code mogen lezen
 permissions:
   contents: read
 
-# Annuleer eerdere runs voor dezelfde branch/PR zodat nieuwe commits voorrang krijgen
 concurrency:
   group: portfolio-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # 1. verify: backend-tests tegen tijdelijke SQL Server + React-build
+  # 1. Testen tegen een tijdelijke SQL Server en frontend bouwen
   verify:
     name: Test en build
     runs-on: ubuntu-latest
-    environment: azure # Koppelt secrets/variables uit de 'azure'-environment
+    environment: azure
 
-    # Tijdelijke SQL Server-servicecontainer alleen voor de testrun
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-latest
         env:
           ACCEPT_EULA: Y
-          # Komt uit GitHub Environment Secrets (niet hardcoded in YAML)
           MSSQL_SA_PASSWORD: ${{ secrets.SQL_SA_PASSWORD }}
         ports:
           - 1433:1433
@@ -46,7 +41,6 @@ jobs:
           --health-retries 20
           --health-start-period 30s
 
-    # Connection string voor de testdatabase met hetzelfde secret-wachtwoord
     env:
       ConnectionStrings__DefaultConnection: "Server=localhost,1433;Database=PortfolioTest;User Id=sa;Password=${{ secrets.SQL_SA_PASSWORD }};TrustServerCertificate=True;Encrypt=True"
 
@@ -75,46 +69,41 @@ jobs:
         working-directory: Frontend
         run: npm run build
 
-  # 2. publish: 2 Docker-images bouwen en naar ACR sturen (alleen op main, niet bij PR's)
+  # 2. Docker-images bouwen en pushen naar ACR (alleen op main)
   publish:
-    name: Images bouwen en naar ACR sturen
+    name: Images bouwen en pushen
     needs: verify
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: azure
     permissions:
-      id-token: write # Nodig voor OIDC-login bij Azure zonder wachtwoord/client secret
+      id-token: write
       contents: read
     env:
       REGISTRY: ${{ vars.ACR_LOGIN_SERVER }}
     steps:
       - name: Repository ophalen
         uses: actions/checkout@v4
-
-      - name: Inloggen bij Azure (OIDC, zonder wachtwoord)
+      - name: Azure login (OIDC)
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Inloggen bij de registry
+      - name: ACR login
         run: az acr login --name "${{ vars.ACR_NAME }}"
-
-      - name: API-image bouwen en pushen
+      - name: API build & push
         run: |
-          # Taggen met github.sha zodat precies bekend is welke commit live draait
           docker build -t "$REGISTRY/portfolio-api:${{ github.sha }}" -f Backend/Dockerfile .
           docker push "$REGISTRY/portfolio-api:${{ github.sha }}"
-
-      - name: Web-image bouwen en pushen
+      - name: Web build & push
         run: |
           docker build -t "$REGISTRY/portfolio-web:${{ github.sha }}" -f Frontend/Dockerfile .
           docker push "$REGISTRY/portfolio-web:${{ github.sha }}"
 
-  # 3. deploy: Azure Container Apps updaten naar de nieuwe images (alleen op main)
+  # 3. Nieuwe images uitrollen naar Azure Container Apps
   deploy:
-    name: Nieuwe versie in Azure zetten
+    name: Deploy naar Azure
     needs: publish
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
     runs-on: ubuntu-latest
@@ -125,24 +114,21 @@ jobs:
     env:
       REGISTRY: ${{ vars.ACR_LOGIN_SERVER }}
     steps:
-      - name: Inloggen bij Azure (OIDC, zonder wachtwoord)
+      - name: Azure login (OIDC)
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Azure CLI-uitbreidingen zonder vraag installeren
+      - name: CLI extensies zonder vraag
         run: az config set extension.use_dynamic_install=yes_without_prompt
-
-      - name: API bijwerken naar de nieuwe image
+      - name: API updaten
         run: |
           az containerapp update \
             --name "${{ vars.API_APP }}" \
             --resource-group "${{ vars.RESOURCE_GROUP }}" \
             --image "$REGISTRY/portfolio-api:${{ github.sha }}"
-
-      - name: Website bijwerken naar de nieuwe image
+      - name: Web updaten
         run: |
           az containerapp update \
             --name "${{ vars.WEB_APP }}" \
